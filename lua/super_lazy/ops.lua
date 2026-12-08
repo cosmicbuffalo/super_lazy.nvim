@@ -9,7 +9,7 @@ local LazyLock = require("lazy.manage.lock")
 
 local M = {}
 
-local function finalize_lockfiles(results, existing_lockfile, original_lockfile)
+local function finalize_lockfiles(results, _existing_lockfile, original_lockfile)
   local plugins_by_source = {}
 
   -- Start every configured repo with an empty set, so a repo whose last plugin was
@@ -45,7 +45,7 @@ local function finalize_lockfiles(results, existing_lockfile, original_lockfile)
       if lock_entry.source then
         local parent_plugin = lock_entry.source
 
-        for source_repo, plugins in pairs(plugins_by_source) do
+        for _, plugins in pairs(plugins_by_source) do
           if plugins[parent_plugin] and not plugins[plugin_name] then
             plugins[plugin_name] = lock_entry
             break
@@ -184,7 +184,7 @@ function M.write_lockfiles(opts)
     end
   end
 
-  Source.build_index(function(index)
+  Source.build_index(function(_index)
     local function do_post_index_work()
       local results = {}
       for _, plugin in pairs(all_plugins) do

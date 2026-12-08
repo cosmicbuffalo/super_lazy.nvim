@@ -21,7 +21,7 @@ describe("source module", function()
       vim.fn.resolve = function(path)
         return path
       end
-      vim.fn.isdirectory = function(path)
+      vim.fn.isdirectory = function(_path)
         return 1
       end
 
@@ -44,7 +44,7 @@ describe("source module", function()
       vim.fn.resolve = function(path)
         return path
       end
-      vim.fn.isdirectory = function(path)
+      vim.fn.isdirectory = function(_path)
         return 1
       end
 
@@ -96,7 +96,7 @@ describe("source module", function()
         end
         return path
       end
-      vim.fn.isdirectory = function(path)
+      vim.fn.isdirectory = function(_path)
         return 1
       end
 
@@ -119,7 +119,7 @@ describe("source module", function()
       vim.fn.resolve = function(path)
         return path
       end
-      vim.fn.isdirectory = function(path)
+      vim.fn.isdirectory = function(_path)
         return 1
       end
 
@@ -140,14 +140,14 @@ describe("source module", function()
       vim.fn.resolve = function(path)
         return path
       end
-      vim.fn.isdirectory = function(path)
+      vim.fn.isdirectory = function(_path)
         return 1
       end
 
       -- Clear the index so plugin won't be found
       source.clear_index()
 
-      local repo, parent, err = source.get_plugin_source("nonexistent-plugin")
+      local repo, _parent, err = source.get_plugin_source("nonexistent-plugin")
 
       vim.fn.resolve = original_resolve
       vim.fn.isdirectory = original_isdirectory
@@ -183,7 +183,7 @@ describe("source module", function()
       local progress_calls = {}
       local done = false
 
-      source.build_index(function(index)
+      source.build_index(function(_index)
         done = true
       end, {
         on_progress = function(current, total, message)
@@ -443,7 +443,7 @@ describe("source module", function()
       local LazyGit = require("lazy.manage.git")
       local original_info = LazyGit.info
 
-      LazyGit.info = function(dir)
+      LazyGit.info = function(_dir)
         return nil
       end
 
@@ -459,7 +459,7 @@ describe("source module", function()
       local LazyGit = require("lazy.manage.git")
       local original_info = LazyGit.info
 
-      LazyGit.info = function(dir)
+      LazyGit.info = function(_dir)
         return { branch = "main", commit = "abc123" }
       end
 

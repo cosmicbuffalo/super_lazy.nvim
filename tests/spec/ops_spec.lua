@@ -1,3 +1,4 @@
+--# selene: allow(shadowing) -- tests re-declare mocked modules and saved originals per test
 local Ops = require("super_lazy.ops")
 local Source = require("super_lazy.source")
 local lockfile = require("super_lazy.lockfile")
@@ -821,7 +822,7 @@ describe("super_lazy ops module", function()
       -- After clean, plugin removed from lockfile
       lockfile.write(repo1 .. "/lazy-lock.json", {})
       -- Trigger LazyLock.update to run the restore logic
-      local ok = pcall(LazyLock.update)
+      pcall(LazyLock.update)
 
       -- Wait for async restore operation to complete
       wait_for(function()
@@ -870,7 +871,7 @@ describe("super_lazy ops module", function()
       -- After clean, the lockfile should be empty (no plugins)
       lockfile.write(repo1 .. "/lazy-lock.json", {})
       -- Trigger LazyLock.update to run the restore logic
-      local ok = pcall(LazyLock.update)
+      pcall(LazyLock.update)
 
       -- Verify lockfile does NOT contain the removed plugin
       local lockfile_data = lockfile.read(repo1 .. "/lazy-lock.json")
@@ -927,7 +928,7 @@ describe("super_lazy ops module", function()
       lockfile.write(repo1 .. "/lazy-lock.json", {})
       lockfile.write(repo2 .. "/lazy-lock.json", {})
       -- Trigger LazyLock.update to run the restore logic
-      local ok = pcall(LazyLock.update)
+      pcall(LazyLock.update)
 
       -- Wait for async restore operation to complete
       wait_for(function()
@@ -1014,7 +1015,7 @@ describe("super_lazy ops module", function()
       -- Capture notifications
       local notifications = {}
       local original_notify = vim.notify
-      vim.notify = function(msg, level, opts)
+      vim.notify = function(msg, level, _opts)
         table.insert(notifications, { msg = msg, level = level })
       end
 
@@ -1109,7 +1110,7 @@ describe("super_lazy ops module", function()
       -- Capture notifications
       local notifications = {}
       local original_notify = vim.notify
-      vim.notify = function(msg, level, opts)
+      vim.notify = function(msg, level, _opts)
         table.insert(notifications, { msg = msg, level = level })
       end
 
@@ -1215,7 +1216,7 @@ describe("super_lazy ops module", function()
       -- Capture notifications
       local notifications = {}
       local original_notify = vim.notify
-      vim.notify = function(msg, level, opts)
+      vim.notify = function(msg, level, _opts)
         table.insert(notifications, { msg = msg, level = level })
       end
 
@@ -1325,7 +1326,7 @@ describe("super_lazy ops module", function()
       -- Capture notifications
       local notifications = {}
       local original_notify = vim.notify
-      vim.notify = function(msg, level, opts)
+      vim.notify = function(msg, level, _opts)
         table.insert(notifications, { msg = msg, level = level })
       end
 
@@ -1405,7 +1406,7 @@ describe("super_lazy ops module", function()
       -- Capture notifications
       local notifications = {}
       local original_notify = vim.notify
-      vim.notify = function(msg, level, opts)
+      vim.notify = function(msg, level, _opts)
         table.insert(notifications, { msg = msg, level = level })
       end
 
@@ -1475,7 +1476,7 @@ describe("super_lazy ops module", function()
       -- Capture notifications
       local notifications = {}
       local original_notify = vim.notify
-      vim.notify = function(msg, level, opts)
+      vim.notify = function(msg, level, _opts)
         table.insert(notifications, { msg = msg, level = level })
       end
 

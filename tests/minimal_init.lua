@@ -16,10 +16,10 @@ package.loaded["lazy.core.config"] = {
 }
 
 package.loaded["lazy.manage.git"] = {
-  info = function(dir, refresh)
+  info = function(_dir, _refresh)
     return nil
   end,
-  get_branch = function(plugin)
+  get_branch = function(_plugin)
     return "main"
   end,
 }
@@ -34,22 +34,22 @@ package.loaded["lazy.util"] = {
   file_exists = function(path)
     return vim.fn.filereadable(path) == 1
   end,
-  ls = function(dir, callback)
+  ls = function(_dir, _callback)
     -- Mock ls function
   end,
-  read_file = function(path)
+  read_file = function(_path)
     return ""
   end,
 }
 
 package.loaded["lazy.pkg.rockspec"] = {
-  deps = function(plugin)
+  deps = function(_plugin)
     return nil
   end,
 }
 
 package.loaded["lazy.view.render"] = {
-  details = function(self, plugin)
+  details = function(_self, _plugin)
     -- Mock details function
   end,
 }

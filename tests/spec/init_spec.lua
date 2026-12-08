@@ -1,3 +1,4 @@
+--# selene: allow(shadowing) -- tests re-declare mocked modules and saved originals per test
 local super_lazy = require("super_lazy")
 local Ops = require("super_lazy.ops")
 local Source = require("super_lazy.source")
@@ -367,7 +368,7 @@ describe("super_lazy init module", function()
       -- Capture notifications
       local notifications = {}
       local original_notify = vim.notify
-      vim.notify = function(msg, level, opts)
+      vim.notify = function(msg, level, _opts)
         table.insert(notifications, { msg = msg, level = level })
       end
 
@@ -457,7 +458,7 @@ describe("super_lazy init module", function()
       -- Capture notifications
       local notifications = {}
       local original_notify = vim.notify
-      vim.notify = function(msg, level, opts)
+      vim.notify = function(msg, level, _opts)
         table.insert(notifications, { msg = msg, level = level })
       end
 

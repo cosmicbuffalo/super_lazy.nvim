@@ -38,13 +38,12 @@ describe("ui module", function()
     it("should hook into lazy.view.render.details", function()
       local original_require = require
       local render_module_accessed = false
-      local details_function_replaced = false
 
       _G.require = function(name)
         if name == "lazy.view.render" then
           render_module_accessed = true
           return {
-            details = function(self, plugin)
+            details = function(_self, _plugin)
               -- Original details function
             end,
           }

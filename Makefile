@@ -29,7 +29,7 @@ format:
 lint:
 	@echo "Linting Lua files..."
 	@if command -v selene >/dev/null 2>&1; then \
-		selene lua/; \
+		selene lua/ tests/; \
 	else \
 		echo "selene not found, skipping linting"; \
 	fi
