@@ -85,7 +85,7 @@ describe("super_lazy init module", function()
     end)
   end)
 
-  describe("timestamp-based lockfile sync detection", function()
+  describe("lockfile sync detection", function()
     it("should detect when main lockfile is newer than split lockfiles", function()
       -- Create temporary test directory with TWO repos
       local test_dir = "/tmp/super_lazy_timestamp_test_" .. os.time()
@@ -221,6 +221,8 @@ describe("super_lazy init module", function()
       lockfile.write(main_lockfile, main_data)
       lockfile.write(repo1 .. "/lazy-lock.json", { ["plugin1"] = { branch = "main", commit = "abc123" } })
       lockfile.write(repo2 .. "/lazy-lock.json", { ["plugin2"] = { branch = "main", commit = "def456" } })
+      -- Simulate a completed super_lazy sync of this main lockfile
+      lockfile.mark_synced()
 
       -- Setup should NOT trigger sync (lockfiles in sync)
       local called_write_lockfiles = false
@@ -239,6 +241,87 @@ describe("super_lazy init module", function()
       LazyConfig.options.lockfile = original_lockfile
       Source.clear_all()
       vim.fn.delete(test_dir, "rf")
+    end)
+
+    it("should sync again once the main lockfile changes after a sync", function()
+      local test_dir = vim.fn.tempname()
+      local repo1 = test_dir .. "/repo1"
+      local main_lockfile = repo1 .. "/lazy-lock.json"
+      vim.fn.mkdir(repo1 .. "/plugins", "p")
+
+      local LazyConfig = require("lazy.core.config")
+      local original_lockfile = LazyConfig.options.lockfile
+      LazyConfig.options.lockfile = main_lockfile
+
+      lockfile.write(main_lockfile, { ["plugin1"] = { branch = "main", commit = "abc123" } })
+      lockfile.mark_synced()
+      -- lazy.nvim rewrites the main lockfile before our hooks are installed
+      lockfile.write(main_lockfile, { ["plugin1"] = { branch = "main", commit = "fff999" } })
+
+      local called_write_lockfiles = false
+      local original_write_lockfiles = Ops.write_lockfiles
+      Ops.write_lockfiles = function()
+        called_write_lockfiles = true
+      end
+
+      Source.clear_all()
+      local ok, err = pcall(super_lazy.setup, { lockfile_repo_dirs = { repo1 } })
+
+      Ops.write_lockfiles = original_write_lockfiles
+      LazyConfig.options.lockfile = original_lockfile
+      Source.clear_all()
+      vim.fn.delete(test_dir, "rf")
+
+      assert(ok, err)
+      assert.is_true(called_write_lockfiles)
+    end)
+
+    it("should not sync when the main lockfile matches git HEAD (e.g. after a pull)", function()
+      local test_dir = vim.fn.tempname()
+      local repo1 = test_dir .. "/repo1"
+      local main_lockfile = repo1 .. "/lazy-lock.json"
+      vim.fn.mkdir(repo1 .. "/plugins", "p")
+
+      local LazyConfig = require("lazy.core.config")
+      local original_lockfile = LazyConfig.options.lockfile
+      LazyConfig.options.lockfile = main_lockfile
+
+      lockfile.write(main_lockfile, { ["plugin1"] = { branch = "main", commit = "abc123" } })
+      lockfile.mark_synced()
+      -- A pulled/checked-out lockfile: different from our last sync, but committed
+      lockfile.write(main_lockfile, { ["plugin1"] = { branch = "main", commit = "pulled1" } })
+      vim.fn.system({ "git", "-C", repo1, "init", "-q" })
+      vim.fn.system({ "git", "-C", repo1, "add", "lazy-lock.json" })
+      vim.fn.system({
+        "git",
+        "-C",
+        repo1,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "-m",
+        "pull",
+      })
+
+      local called_write_lockfiles = false
+      local original_write_lockfiles = Ops.write_lockfiles
+      Ops.write_lockfiles = function()
+        called_write_lockfiles = true
+      end
+
+      Source.clear_all()
+      local ok, err = pcall(super_lazy.setup, { lockfile_repo_dirs = { repo1 } })
+
+      Ops.write_lockfiles = original_write_lockfiles
+      LazyConfig.options.lockfile = original_lockfile
+      Source.clear_all()
+      vim.fn.delete(test_dir, "rf")
+
+      assert(ok, err)
+      assert.is_false(called_write_lockfiles)
     end)
   end)
 

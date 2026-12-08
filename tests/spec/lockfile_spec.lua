@@ -133,8 +133,11 @@ describe("lockfile module", function()
   describe("get_cached", function()
     local test_cache_dir
     local original_stdpath
+    local LazyConfig = require("lazy.core.config")
+    local original_lazy_options
 
     before_each(function()
+      original_lazy_options = LazyConfig.options
       test_cache_dir = vim.fn.tempname()
       vim.fn.mkdir(test_cache_dir, "p")
 
@@ -150,6 +153,7 @@ describe("lockfile module", function()
     end)
 
     after_each(function()
+      LazyConfig.options = original_lazy_options
       vim.fn.stdpath = original_stdpath
       vim.fn.delete(test_cache_dir, "rf")
     end)
@@ -158,6 +162,7 @@ describe("lockfile module", function()
       local temp_config = vim.fn.tempname()
       vim.fn.mkdir(temp_config, "p")
 
+      LazyConfig.options = { lockfile = temp_config .. "/lazy-lock.json" }
       vim.fn.stdpath = function(what)
         if what == "config" then
           return temp_config
@@ -187,6 +192,7 @@ describe("lockfile module", function()
       vim.fn.system({ "git", "-C", temp_config, "add", "README.md" })
       vim.fn.system({ "git", "-C", temp_config, "commit", "-m", "initial" })
 
+      LazyConfig.options = { lockfile = temp_config .. "/lazy-lock.json" }
       vim.fn.stdpath = function(what)
         if what == "config" then
           return temp_config
@@ -220,6 +226,7 @@ describe("lockfile module", function()
       vim.fn.system({ "git", "-C", temp_config, "add", "lazy-lock.json" })
       vim.fn.system({ "git", "-C", temp_config, "commit", "-m", "add lockfile" })
 
+      LazyConfig.options = { lockfile = temp_config .. "/lazy-lock.json" }
       vim.fn.stdpath = function(what)
         if what == "config" then
           return temp_config
@@ -257,6 +264,7 @@ describe("lockfile module", function()
       vim.fn.system({ "git", "-C", temp_config, "add", "lazy-lock.json" })
       vim.fn.system({ "git", "-C", temp_config, "commit", "-m", "add lockfile" })
 
+      LazyConfig.options = { lockfile = temp_config .. "/lazy-lock.json" }
       vim.fn.stdpath = function(what)
         if what == "config" then
           return temp_config
@@ -295,6 +303,7 @@ describe("lockfile module", function()
       vim.fn.system({ "git", "-C", temp_config, "add", "lazy-lock.json" })
       vim.fn.system({ "git", "-C", temp_config, "commit", "-m", "add old lockfile" })
 
+      LazyConfig.options = { lockfile = temp_config .. "/lazy-lock.json" }
       vim.fn.stdpath = function(what)
         if what == "config" then
           return temp_config
@@ -320,6 +329,94 @@ describe("lockfile module", function()
 
       vim.fn.stdpath = original_stdpath
       vim.fn.delete(temp_config, "rf")
+    end)
+  end)
+
+  describe("hardening", function()
+    local LazyConfig = require("lazy.core.config")
+    local original_lazy_options
+    local original_stdpath
+    local tmp
+
+    before_each(function()
+      tmp = vim.fn.tempname()
+      vim.fn.mkdir(tmp, "p")
+      original_lazy_options = LazyConfig.options
+      original_stdpath = vim.fn.stdpath
+      vim.fn.stdpath = function(what)
+        if what == "data" then
+          return tmp .. "/data"
+        end
+        return original_stdpath(what)
+      end
+    end)
+
+    after_each(function()
+      LazyConfig.options = original_lazy_options
+      vim.fn.stdpath = original_stdpath
+      vim.fn.delete(tmp, "rf")
+    end)
+
+    it("get_cached works when the config is a subdirectory of the git repo", function()
+      local nvim_dir = tmp .. "/dotfiles/nvim"
+      vim.fn.mkdir(nvim_dir, "p")
+      local data = { ["plugin-sub"] = { branch = "main", commit = "sub123" } }
+      vim.fn.writefile({ vim.json.encode(data) }, nvim_dir .. "/lazy-lock.json")
+      vim.fn.system({ "git", "-C", tmp .. "/dotfiles", "init", "-q" })
+      vim.fn.system({ "git", "-C", tmp .. "/dotfiles", "add", "." })
+      vim.fn.system({
+        "git",
+        "-C",
+        tmp .. "/dotfiles",
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "-m",
+        "x",
+      })
+      LazyConfig.options = { lockfile = nvim_dir .. "/lazy-lock.json" }
+
+      assert.same(data, lockfile.get_cached())
+    end)
+
+    it("write omits missing fields instead of emitting invalid JSON", function()
+      local path = tmp .. "/lazy-lock.json"
+      lockfile.write(path, { ["no-branch"] = { commit = "abc" } })
+
+      local ok, decoded = pcall(vim.json.decode, table.concat(vim.fn.readfile(path), "\n"))
+      assert.is_true(ok)
+      assert.same({ ["no-branch"] = { commit = "abc" } }, decoded)
+    end)
+
+    it("write leaves the existing file intact if encoding fails", function()
+      local path = tmp .. "/lazy-lock.json"
+      lockfile.write(path, { good = { branch = "main", commit = "abc" } })
+
+      local ok = pcall(lockfile.write, path, { bad = "not-a-table" })
+      assert.is_false(ok)
+      assert.same({ good = { branch = "main", commit = "abc" } }, lockfile.read(path))
+      assert.equals(0, vim.fn.filereadable(path .. ".super_lazy.tmp"))
+    end)
+
+    it("write goes through symlinks rather than replacing them", function()
+      local real = tmp .. "/real-lock.json"
+      local link = tmp .. "/lazy-lock.json"
+      vim.fn.writefile({ "{}" }, real)
+      vim.loop.fs_symlink(real, link)
+
+      lockfile.write(link, { p = { branch = "main", commit = "abc" } })
+
+      assert.equals(real, vim.fn.resolve(link))
+      assert.same({ p = { branch = "main", commit = "abc" } }, lockfile.read(real))
+    end)
+
+    it("read returns an empty table for non-object JSON", function()
+      local path = tmp .. "/lazy-lock.json"
+      vim.fn.writefile({ "null" }, path)
+      assert.same({}, lockfile.read(path))
     end)
   end)
 

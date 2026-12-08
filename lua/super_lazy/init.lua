@@ -1,4 +1,5 @@
 local Config = require("super_lazy.config")
+local Lockfile = require("super_lazy.lockfile")
 local Ops = require("super_lazy.ops")
 local Source = require("super_lazy.source")
 local Util = require("super_lazy.util")
@@ -7,50 +8,25 @@ local LazyConfig = require("lazy.core.config")
 
 local M = {}
 
--- Check if main lockfile is newer than our split lockfiles
--- This detects when lazy.nvim updated the main lockfile
--- before our hooks were set up
+-- Detect when lazy.nvim updated the main lockfile before our hooks were set up
+-- (e.g. during bootstrap/initial install), so the split lockfiles need regenerating.
 local function needs_lockfile_sync()
   local main_lockfile = LazyConfig.options.lockfile
-  local main_stat = vim.loop.fs_stat(main_lockfile)
-
-  -- If main lockfile doesn't exist, nothing to sync
-  if not main_stat then
+  if not (vim.uv or vim.loop).fs_stat(main_lockfile) then
     return false
   end
 
-  -- Check if main lockfile has uncommitted changes
-  -- This will catch lazy making updates to the main lockfile even if split lockfiles don't exist
-  local lockfile_dir = vim.fn.fnamemodify(main_lockfile, ":h")
-  local git_check = vim.fn.system({ "git", "-C", lockfile_dir, "rev-parse", "--git-dir" })
-  if vim.v.shell_error == 0 then
-    local git_diff = vim.fn.system({ "git", "-C", lockfile_dir, "diff", "--quiet", "HEAD", main_lockfile })
-    if vim.v.shell_error ~= 0 then
+  -- A split lockfile is missing entirely
+  for _, repo_path in ipairs(Source.get_lockfile_repo_paths()) do
+    if vim.fn.filereadable(repo_path .. "/lazy-lock.json") == 0 then
       return true
     end
   end
 
-  local main_mtime = main_stat.mtime.sec
-
-  -- Check each of our split lockfiles
-  local repo_paths = Source.get_lockfile_repo_paths()
-  for _, repo_path in ipairs(repo_paths) do
-    local lockfile_path = repo_path .. "/lazy-lock.json"
-    local stat = vim.loop.fs_stat(lockfile_path)
-
-    -- If our lockfile doesn't exist, we need to sync
-    if not stat then
-      return true
-    end
-
-    -- If main lockfile is newer than our lockfile, we need to sync
-    if main_mtime > stat.mtime.sec then
-      return true
-    end
-  end
-
-  -- All lockfiles are in sync
-  return false
+  -- Only resync if the main lockfile changed since our last sync AND that change isn't
+  -- simply what's committed (e.g. a fresh git pull/checkout). Rewriting a freshly pulled
+  -- lockfile would clobber it with the currently installed commits before a restore.
+  return Lockfile.changed_since_sync() and Lockfile.dirty_in_git()
 end
 
 local function setup_user_commands()

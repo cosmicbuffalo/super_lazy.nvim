@@ -43,7 +43,10 @@ function M.check()
 
   -- Check lazy.nvim version
   local LazyGit = require("lazy.manage.git")
-  local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
+  local LazyConfig = require("lazy.core.config")
+  local lazy_plugin = LazyConfig.plugins and LazyConfig.plugins["lazy.nvim"]
+  local lazy_root = (LazyConfig.options and LazyConfig.options.root) or (vim.fn.stdpath("data") .. "/lazy")
+  local lazypath = (lazy_plugin and lazy_plugin.dir) or (lazy_root .. "/lazy.nvim")
 
   if vim.fn.isdirectory(lazypath) == 0 then
     warn("lazy.nvim directory not found at `" .. lazypath .. "`")
@@ -74,7 +77,6 @@ function M.check()
   end
 
   start("Hooks")
-  local LazyConfig = require("lazy.core.config")
   if LazyConfig.plugins then
     ok("{lazy.core.config.plugins}  is available")
   else

@@ -296,6 +296,64 @@ describe("source module", function()
       vim.fn.delete(test_dir, "rf")
     end)
 
+    local function index_of(spec_lines, opts)
+      opts = opts or {}
+      local test_dir = vim.fn.tempname()
+      local repo1 = test_dir .. "/repo1"
+      vim.fn.mkdir(repo1 .. "/plugins", "p")
+      vim.fn.writefile(spec_lines, repo1 .. "/plugins/core.lua")
+      if opts.setup then
+        opts.setup(test_dir)
+      end
+      config.setup({ lockfile_repo_dirs = { repo1 } })
+
+      local result_index
+      source.build_index(function(index)
+        result_index = index
+      end)
+      wait_for(function()
+        return result_index ~= nil
+      end)
+      vim.fn.delete(test_dir, "rf")
+      return result_index, repo1
+    end
+
+    it("should strip a .git suffix like lazy.nvim does", function()
+      local idx = index_of({ 'return { "owner/foo.nvim.git" }' })
+      assert.is_not_nil(idx["foo.nvim"])
+      assert.is_nil(idx["foo.nvim.git"])
+    end)
+
+    it("should detect plugins given as full git urls", function()
+      local idx = index_of({
+        "return {",
+        '  { url = "https://github.com/owner/from-url.nvim.git" },',
+        '  { "https://gitlab.com/group/sub/first-elem.nvim" },',
+        '  { url = "git@github.com:owner/ssh-url.nvim.git" },',
+        "}",
+      })
+      assert.is_not_nil(idx["from-url.nvim"])
+      assert.is_not_nil(idx["first-elem.nvim"])
+      assert.is_not_nil(idx["ssh-url.nvim"])
+    end)
+
+    it("should find recipe plugins under lazy.nvim's configured root", function()
+      local LazyConfig = require("lazy.core.config")
+      local original_options = LazyConfig.options
+      local idx = index_of({ 'return { "owner/parent.nvim" }' }, {
+        setup = function(test_dir)
+          local root = test_dir .. "/custom-root"
+          vim.fn.mkdir(root .. "/parent.nvim", "p")
+          vim.fn.writefile({ 'return { "owner/child.nvim" }' }, root .. "/parent.nvim/lazy.lua")
+          LazyConfig.options = { lockfile = "/tmp/lazy-lock.json", root = root }
+        end,
+      })
+      LazyConfig.options = original_options
+
+      assert.is_not_nil(idx["child.nvim"])
+      assert.equals("parent.nvim", idx["child.nvim"].parent)
+    end)
+
     it("should detect plugins using name= syntax", function()
       local test_dir = "/tmp/super_lazy_name_syntax_test_" .. os.time()
       local repo1 = test_dir .. "/repo1"

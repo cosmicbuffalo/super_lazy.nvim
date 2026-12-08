@@ -16,6 +16,17 @@ describe("super_lazy ops module", function()
   local original_spec = LazyConfig.spec
   local original_options = LazyConfig.options
 
+  -- Module functions that individual tests mock. Restored in after_each so a failing
+  -- assertion (which skips a test's inline cleanup) can't leak mocks into later tests.
+  local LazyGit = require("lazy.manage.git")
+  local LazyLock = require("lazy.manage.lock")
+  local saved_functions = {
+    { Source, "get_plugin_source", Source.get_plugin_source },
+    { LazyGit, "info", LazyGit.info },
+    { LazyGit, "get_branch", LazyGit.get_branch },
+    { LazyLock, "update", LazyLock.update },
+  }
+
   -- Reset state before each test to ensure isolation
   before_each(function()
     Source.clear_all()
@@ -27,6 +38,9 @@ describe("super_lazy ops module", function()
 
   -- Clean up after each test
   after_each(function()
+    for _, saved in ipairs(saved_functions) do
+      saved[1][saved[2]] = saved[3]
+    end
     Source.clear_all()
     -- Restore original LazyConfig state
     LazyConfig.plugins = original_plugins
@@ -1496,6 +1510,85 @@ describe("super_lazy ops module", function()
       -- Cleanup
       Source.clear_all()
       vim.fn.delete(test_dir, "rf")
+    end)
+  end)
+
+  describe("multi-repo regressions", function()
+    local test_dir, repo1, repo2
+
+    -- repo1 holds the main lockfile; a.nvim lives in repo1, b.nvim and c.nvim in repo2
+    local function setup_repos(repo2_spec)
+      test_dir = vim.fn.tempname()
+      repo1 = test_dir .. "/repo1"
+      repo2 = test_dir .. "/repo2"
+      vim.fn.mkdir(repo1 .. "/plugins", "p")
+      vim.fn.mkdir(repo2 .. "/plugins", "p")
+      vim.fn.writefile({ 'return { "o/a.nvim" }' }, repo1 .. "/plugins/a.lua")
+      vim.fn.writefile(repo2_spec, repo2 .. "/plugins/b.lua")
+
+      require("super_lazy.config").setup({ lockfile_repo_dirs = { repo1, repo2 } })
+      LazyConfig.options = { lockfile = repo1 .. "/lazy-lock.json" }
+      require("lazy.manage.git").info = function(dir)
+        return { branch = "main", commit = "new-" .. vim.fn.fnamemodify(dir, ":t") }
+      end
+    end
+
+    local function installed(name)
+      return { name = name, dir = "/tmp/lazy/" .. name, _ = { installed = true } }
+    end
+
+    local function sync()
+      local done = false
+      Ops.write_lockfiles(function()
+        done = true
+      end)
+      wait_for(function()
+        return done
+      end)
+    end
+
+    after_each(function()
+      vim.fn.delete(test_dir, "rf")
+    end)
+
+    it("keeps disabled plugins in a secondary repo's lockfile", function()
+      setup_repos({ 'return { "o/b.nvim", { "o/c.nvim", enabled = false } }' })
+      lockfile.write(repo1 .. "/lazy-lock.json", { ["a.nvim"] = { branch = "main", commit = "aaa" } })
+      lockfile.write(repo2 .. "/lazy-lock.json", {
+        ["b.nvim"] = { branch = "main", commit = "bbb" },
+        ["c.nvim"] = { branch = "main", commit = "ccc" },
+      })
+      LazyConfig.plugins = { installed("a.nvim"), installed("b.nvim") }
+      LazyConfig.spec = { disabled = { { name = "c.nvim", _ = {} } }, plugins = {} }
+
+      sync()
+
+      local lock2 = lockfile.read(repo2 .. "/lazy-lock.json")
+      assert.same({ branch = "main", commit = "new-b.nvim" }, lock2["b.nvim"])
+      assert.same({ branch = "main", commit = "ccc" }, lock2["c.nvim"])
+      assert.is_nil(lockfile.read(repo1 .. "/lazy-lock.json")["c.nvim"])
+    end)
+
+    it("empties a repo's lockfile when its last plugin is removed", function()
+      setup_repos({ "return {}" })
+      lockfile.write(repo1 .. "/lazy-lock.json", { ["a.nvim"] = { branch = "main", commit = "aaa" } })
+      lockfile.write(repo2 .. "/lazy-lock.json", { ["b.nvim"] = { branch = "main", commit = "bbb" } })
+      LazyConfig.plugins = { installed("a.nvim") }
+
+      sync()
+
+      assert.same({}, lockfile.read(repo2 .. "/lazy-lock.json"))
+      assert.same({ branch = "main", commit = "new-a.nvim" }, lockfile.read(repo1 .. "/lazy-lock.json")["a.nvim"])
+    end)
+
+    it("leaves lockfiles untouched when no plugins resolve", function()
+      setup_repos({ 'return { "o/b.nvim" }' })
+      lockfile.write(repo2 .. "/lazy-lock.json", { ["b.nvim"] = { branch = "main", commit = "bbb" } })
+      LazyConfig.plugins = {}
+
+      sync()
+
+      assert.same({ ["b.nvim"] = { branch = "main", commit = "bbb" } }, lockfile.read(repo2 .. "/lazy-lock.json"))
     end)
   end)
 end)

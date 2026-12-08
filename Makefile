@@ -12,7 +12,12 @@ setup-plenary:
 # Test with plenary
 test: setup-plenary
 	@echo "Running tests with plenary.nvim..."
-	@PLENARY_DIR=/tmp/plenary.nvim nvim --headless --noplugin -u tests/minimal_init.lua \
+	@# Point every XDG dir at a throwaway location so tests never read or write the
+	@# real nvim config/data (e.g. ~/.config/nvim's git history or super_lazy's cache)
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+		XDG_CONFIG_HOME="$$tmp/config" XDG_DATA_HOME="$$tmp/data" \
+		XDG_STATE_HOME="$$tmp/state" XDG_CACHE_HOME="$$tmp/cache" \
+		PLENARY_DIR=$${PLENARY_DIR:-/tmp/plenary.nvim} nvim --headless --noplugin -u tests/minimal_init.lua \
 		-c "lua require('plenary.test_harness').test_directory('tests/spec', { minimal_init = 'tests/minimal_init.lua' })"
 
 # Format code with stylua

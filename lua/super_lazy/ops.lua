@@ -12,6 +12,12 @@ local M = {}
 local function finalize_lockfiles(results, existing_lockfile, original_lockfile)
   local plugins_by_source = {}
 
+  -- Start every configured repo with an empty set, so a repo whose last plugin was
+  -- moved or removed gets its lockfile emptied instead of left stale
+  for _, repo_path in ipairs(Source.get_lockfile_repo_paths()) do
+    plugins_by_source[repo_path] = {}
+  end
+
   for plugin_name, result in pairs(results) do
     if result.entry then
       if not plugins_by_source[result.repo] then
@@ -90,6 +96,24 @@ function M.write_lockfiles(opts)
   local main_lockfile = LazyConfig.options.lockfile
   local existing_lockfile = Lockfile.read(main_lockfile)
   local original_lockfile = Lockfile.get_cached()
+
+  local repo_lockfiles = {}
+  local function read_repo_lockfile(repo_path)
+    if not repo_lockfiles[repo_path] then
+      repo_lockfiles[repo_path] = Lockfile.read(repo_path .. "/lazy-lock.json")
+    end
+    return repo_lockfiles[repo_path]
+  end
+
+  -- The configured repo whose lockfile is lazy.nvim's main lockfile (nil if none)
+  local main_lockfile_resolved = vim.fn.resolve(vim.fn.fnamemodify(main_lockfile, ":p"))
+  local main_repo = nil
+  for _, repo_path in ipairs(Source.get_lockfile_repo_paths()) do
+    if vim.fn.resolve(repo_path .. "/lazy-lock.json") == main_lockfile_resolved then
+      main_repo = repo_path
+      break
+    end
+  end
 
   local progress = nil
   local show_progress = user_triggered or not Config.options.silent
@@ -179,7 +203,7 @@ function M.write_lockfiles(opts)
                 entry.source = parent_plugin
               end
             end
-          else
+          elseif source_repo == main_repo then
             -- For disabled/uninstalled plugins, prefer original lockfile (git HEAD) over
             -- existing lockfile. This is because lazy.nvim preserves stale data for disabled
             -- plugins in its internal lock state, which can cause branch names to revert to
@@ -189,6 +213,10 @@ function M.write_lockfiles(opts)
             else
               entry = existing_lockfile[plugin.name]
             end
+          else
+            -- Plugins from other repos were split out of the main lockfile, so lazy.nvim
+            -- doesn't know about them; their only record is their own repo's lockfile
+            entry = read_repo_lockfile(source_repo)[plugin.name] or existing_lockfile[plugin.name]
           end
 
           results[plugin.name] = {
@@ -199,9 +227,15 @@ function M.write_lockfiles(opts)
         end
       end
 
-      local write_ok, write_err = pcall(finalize_lockfiles, results, existing_lockfile, original_lockfile)
-      if not write_ok and Config.options.debug then
-        Util.notify("Error writing lockfiles: " .. tostring(write_err), vim.log.levels.ERROR)
+      -- If nothing resolved (e.g. lazy.nvim has no plugins loaded yet), leave the
+      -- lockfiles alone rather than emptying them
+      if next(results) ~= nil then
+        local write_ok, write_err = pcall(finalize_lockfiles, results, existing_lockfile, original_lockfile)
+        if write_ok then
+          pcall(Lockfile.mark_synced)
+        elseif Config.options.debug then
+          Util.notify("Error writing lockfiles: " .. tostring(write_err), vim.log.levels.ERROR)
+        end
       end
 
       -- Finish progress animation, then call completion callbacks
@@ -256,6 +290,8 @@ local function restore_cleaned_plugins(pre_clean_lockfiles)
 
     Lockfile.write(lockfile_path, current_lockfile)
   end
+
+  Lockfile.mark_synced()
 end
 
 function M.refresh(plugin_names)
