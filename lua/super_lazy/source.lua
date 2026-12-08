@@ -2,6 +2,7 @@ local Config = require("super_lazy.config")
 local Fs = require("super_lazy.fs")
 local Util = require("super_lazy.util")
 
+local LazyConfig = require("lazy.core.config")
 local LazyGit = require("lazy.manage.git")
 
 local M = {}
@@ -37,8 +38,32 @@ local function extract_plugin_names(content)
     end
   end
 
-  for owner, name in content:gmatch("[\"']([^/\"'%s]+)/([^\"'\n]+)[\"']") do
-    add_plugin(name)
+  -- Mirror lazy.nvim's naming: last path segment of the url, minus any ".git" suffix
+  local function name_from_url(url)
+    local name = url:gsub("/+$", ""):match("([^/:]+)$")
+    return name and (name:gsub("%.git$", ""))
+  end
+
+  for _, name in content:gmatch("[\"']([^/\"'%s]+)/([^\"'\n]+)[\"']") do
+    add_plugin((name:gsub("%.git$", "")))
+  end
+
+  -- Full git urls, either as the spec's first element or via url = "...".
+  -- The plain-text find skips the pattern scan for the (common) files without urls.
+  local url_patterns = {}
+  if content:find("://", 1, true) then
+    table.insert(url_patterns, "[\"'](%a[%w+.-]*://[^\"'%s/]+/[^\"'%s]+)[\"']")
+  end
+  if content:find("@", 1, true) then
+    table.insert(url_patterns, "[\"']([%w._-]+@[^\"'%s:]+:[^\"'%s]+)[\"']")
+  end
+  for _, pattern in ipairs(url_patterns) do
+    for url in content:gmatch(pattern) do
+      local name = name_from_url(url)
+      if name then
+        add_plugin(name)
+      end
+    end
   end
 
   for name in content:gmatch("name%s*=%s*[\"']([^\"'\n]+)[\"']") do
@@ -85,7 +110,7 @@ function M.build_index(callback, opts)
 
   local repo_paths = M.get_lockfile_repo_paths()
   local index = {}
-  local lazy_path = vim.fn.stdpath("data") .. "/lazy"
+  local lazy_path = (LazyConfig.options and LazyConfig.options.root) or (vim.fn.stdpath("data") .. "/lazy")
 
   if #repo_paths == 0 then
     plugin_index = index

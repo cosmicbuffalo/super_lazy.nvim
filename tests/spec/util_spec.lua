@@ -34,7 +34,7 @@ describe("util module", function()
       local original_notify = vim.notify
       local captured_level = nil
 
-      vim.notify = function(msg, level, opts)
+      vim.notify = function(_msg, level, _opts)
         captured_level = level
       end
 
@@ -57,7 +57,7 @@ describe("util module", function()
       for _, level in ipairs(levels) do
         local captured_level = nil
 
-        vim.notify = function(msg, lvl, opts)
+        vim.notify = function(_msg, lvl, _opts)
           captured_level = lvl
         end
 

@@ -72,8 +72,8 @@ function M.setup_hooks()
 
         -- Add our source information at the top
         local source_info = "unknown"
-        local repo_path, parent, err = Source.get_plugin_source(plugin.name)
-        if not err then
+        local repo_path, parent, source_err = Source.get_plugin_source(plugin.name)
+        if not source_err then
           if parent then
             source_info = repo_path .. " (" .. parent .. ")"
           else

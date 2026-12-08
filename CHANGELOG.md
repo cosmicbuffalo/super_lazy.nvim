@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Disabled plugins in secondary repos are no longer dropped from their lockfile**
+  - Their entries are now carried over from their own repo's lockfile (lazy.nvim never sees them in the main lockfile)
+- **Configs in a subdirectory of a git repo** (e.g. a dotfiles repo with `nvim/`) can now read the committed lockfile
+  - The git HEAD lookup previously only worked when the config dir was the repo root, silently disabling the stale-branch fix from 1.1.1
+  - The lookup now uses lazy.nvim's configured `lockfile` path instead of assuming `stdpath("config")`
+- **Stale lockfiles**: a repo whose last plugin was moved or removed now has its lockfile emptied instead of left with old entries
+- **Custom lazy.nvim `root`** is now respected when detecting recipe plugins (`lazy.lua`) and in `:checkhealth`
+- **Plugin name detection**
+  - `"owner/repo.git"` is now recorded as `repo`, matching lazy.nvim
+  - Plugins specified by full git url (`url = "https://..."`, `git@host:owner/repo`, or a url as the first spec element) are now detected
+
+### Changed
+- **Startup sync detection** no longer compares lockfile timestamps
+  - A sync now runs on startup only if a split lockfile is missing, or the main lockfile changed since super_lazy's last sync *and* differs from git HEAD
+  - Prevents a freshly pulled main lockfile from being overwritten with installed commits before `:Lazy restore`
+  - Also stops a full re-sync on every startup while the main lockfile has uncommitted changes, and skips the startup git calls in the common case
+  - The first startup after upgrading may run one extra sync
+- **Lockfile writes are atomic** (written to a temp file, then renamed into place)
+  - A failure can no longer leave a truncated or half-written lockfile
+  - Missing fields are omitted rather than written as invalid JSON (`"branch": nil`)
+  - Symlinked lockfiles are written through instead of being replaced
+
+### Internal
+- Tests now run against throwaway `XDG_*` directories and no longer read the real nvim config or super_lazy's cache
+- Mocked functions in the ops spec are restored in `after_each`, so one failing test no longer cascades into others
+
 ## [1.1.1] - 2026-02-05
 
 ### Removed
