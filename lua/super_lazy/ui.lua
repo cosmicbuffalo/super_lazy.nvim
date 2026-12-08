@@ -59,7 +59,26 @@ local function insert_lazy_props(self, props, plugin)
   end
 end
 
+--- Redraws the Lazy window, if it's open, so the details view picks up the source index.
+local function refresh_lazy_view()
+  local ok, View = pcall(require, "lazy.view")
+  if ok and View.visible and View.visible() and View.view then
+    View.view:update()
+  end
+end
+
 function M.setup_hooks()
+  -- The index is otherwise only built when lockfiles are written, which no longer happens on
+  -- most startups, so build it when the Lazy UI first opens and redraw once it's ready.
+  if not Source.get_index() then
+    local index_ok, index_err = pcall(Source.ensure_index, function()
+      vim.schedule(refresh_lazy_view)
+    end)
+    if not index_ok and Config.options.debug then
+      Util.notify("Failed to build source index: " .. tostring(index_err), vim.log.levels.WARN)
+    end
+  end
+
   local ok, err = pcall(function()
     local render = require("lazy.view.render")
     local original_details = render.details
@@ -71,8 +90,8 @@ function M.setup_hooks()
         local props = {}
 
         -- Add our source information at the top
-        local source_info = "unknown"
         local repo_path, parent, source_err = Source.get_plugin_source(plugin.name)
+        local source_info = Source.get_index() and "unknown" or "indexing..."
         if not source_err then
           if parent then
             source_info = repo_path .. " (" .. parent .. ")"

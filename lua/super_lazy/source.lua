@@ -23,6 +23,30 @@ function M.get_index()
   return plugin_index
 end
 
+-- Callbacks waiting on an in-flight ensure_index() build, or nil when none is running
+local index_waiters = nil
+
+--- Calls `callback(index)` with the plugin index, building it first if it doesn't exist yet.
+--- Concurrent callers share one build.
+function M.ensure_index(callback)
+  if plugin_index then
+    callback(plugin_index)
+    return
+  end
+  if index_waiters then
+    table.insert(index_waiters, callback)
+    return
+  end
+  index_waiters = { callback }
+  M.build_index(function(index)
+    local waiters = index_waiters or {}
+    index_waiters = nil
+    for _, cb in ipairs(waiters) do
+      cb(index)
+    end
+  end)
+end
+
 local function is_valid_plugin_name(name)
   return name and #name > 0 and name:match("^[%w_%-%.]+$") and not name:match("^%d+$")
 end

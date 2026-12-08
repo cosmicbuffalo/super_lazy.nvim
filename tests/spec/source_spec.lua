@@ -158,6 +158,56 @@ describe("source module", function()
     end)
   end)
 
+  describe("ensure_index", function()
+    it("builds the index once and shares it with concurrent callers", function()
+      local original_build = source.build_index
+      local builds = 0
+      local finish
+      source.build_index = function(callback)
+        builds = builds + 1
+        finish = callback
+      end
+
+      local got = {}
+      source.ensure_index(function(index)
+        table.insert(got, index)
+      end)
+      source.ensure_index(function(index)
+        table.insert(got, index)
+      end)
+      assert.equals(1, builds)
+      assert.equals(0, #got)
+
+      local index = { ["foo.nvim"] = { repo = "/repo" } }
+      finish(index)
+      source.build_index = original_build
+
+      assert.equals(2, #got)
+      assert.equals(index, got[1])
+      assert.equals(index, got[2])
+    end)
+
+    it("calls back right away when the index already exists", function()
+      config.setup({ lockfile_repo_dirs = {} })
+      local original_build = source.build_index
+      local builds = 0
+      source.build_index = function(...)
+        builds = builds + 1
+        return original_build(...)
+      end
+
+      source.ensure_index(function() end)
+      local got
+      source.ensure_index(function(index)
+        got = index
+      end)
+      source.build_index = original_build
+
+      assert.equals(1, builds)
+      assert.same({}, got)
+    end)
+  end)
+
   describe("build_index", function()
     -- Helper to wait for async operations
     local function wait_for(condition, timeout_ms)

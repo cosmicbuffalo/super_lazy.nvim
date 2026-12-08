@@ -35,6 +35,58 @@ describe("ui module", function()
       _G.require = original_require
     end)
 
+    it("builds the source index when the Lazy UI opens and redraws once it's ready", function()
+      local Source = require("super_lazy.source")
+      local original_get, original_ensure = Source.get_index, Source.ensure_index
+      local original_view = package.loaded["lazy.view"]
+      local finish
+      local updates = 0
+      Source.get_index = function()
+        return nil
+      end
+      Source.ensure_index = function(callback)
+        finish = callback
+      end
+      package.loaded["lazy.view"] = {
+        visible = function()
+          return true
+        end,
+        view = {
+          update = function()
+            updates = updates + 1
+          end,
+        },
+      }
+
+      ui.setup_hooks()
+      assert.is_function(finish)
+      finish({})
+      vim.wait(200, function()
+        return updates > 0
+      end)
+
+      Source.get_index, Source.ensure_index = original_get, original_ensure
+      package.loaded["lazy.view"] = original_view
+      assert.equals(1, updates)
+    end)
+
+    it("doesn't rebuild the index when it already exists", function()
+      local Source = require("super_lazy.source")
+      local original_get, original_ensure = Source.get_index, Source.ensure_index
+      local ensured = false
+      Source.get_index = function()
+        return {}
+      end
+      Source.ensure_index = function()
+        ensured = true
+      end
+
+      ui.setup_hooks()
+
+      Source.get_index, Source.ensure_index = original_get, original_ensure
+      assert.is_false(ensured)
+    end)
+
     it("should hook into lazy.view.render.details", function()
       local original_require = require
       local render_module_accessed = false

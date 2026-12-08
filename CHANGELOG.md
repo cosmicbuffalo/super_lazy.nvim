@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`:Lazy` details showed `source unknown`** for every plugin unless a lockfile sync had run in that session
+  - The plugin source index was only built during a sync, and startup no longer syncs in the common case
+  - The index is now built when the Lazy UI first renders, and the view redraws once it's ready
 - **Disabled plugins in secondary repos are no longer dropped from their lockfile**
   - Their entries are now carried over from their own repo's lockfile (lazy.nvim never sees them in the main lockfile)
 - **Configs in a subdirectory of a git repo** (e.g. a dotfiles repo with `nvim/`) can now read the committed lockfile
