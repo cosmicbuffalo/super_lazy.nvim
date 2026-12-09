@@ -7,11 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
 ### Fixed
+- **`:Lazy` details view shows each plugin's source repo again**
+  - It showed `source unknown` unless a lockfile sync had already run in the session; the source index is now built on demand when details are shown
 - **Disabled plugins in secondary repos are no longer dropped from their lockfile**
   - Their entries are now carried over from their own repo's lockfile (lazy.nvim never sees them in the main lockfile)
 - **Configs in a subdirectory of a git repo** (e.g. a dotfiles repo with `nvim/`) can now read the committed lockfile
-  - The git HEAD lookup previously only worked when the config dir was the repo root, silently disabling the stale-branch fix from 1.1.1
+  - The git HEAD lookup previously only worked when the config dir was the repo root, silently disabling the stale-branch fix from 1.1.2
   - The lookup now uses lazy.nvim's configured `lockfile` path instead of assuming `stdpath("config")`
 - **Stale lockfiles**: a repo whose last plugin was moved or removed now has its lockfile emptied instead of left with old entries
 - **Custom lazy.nvim `root`** is now respected when detecting recipe plugins (`lazy.lua`) and in `:checkhealth`
@@ -32,7 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal
 - Tests now run against throwaway `XDG_*` directories and no longer read the real nvim config or super_lazy's cache
+  - Each spec process gets its own directories, so specs running in parallel can't overwrite each other's sync state
 - Mocked functions in the ops spec are restored in `after_each`, so one failing test no longer cascades into others
+- CI lints with [selene](https://github.com/Kampfkarren/selene) alongside StyLua
+
+## [1.1.2] - 2026-02-09
+
+### Fixed
+- **Stale branch names for disabled plugins**
+  - Lockfile entries for disabled plugins now come from the committed lockfile (git HEAD) first
+  - lazy.nvim keeps stale lock data for disabled plugins, which could revert a branch name (e.g. back to `master` after a repo renamed its default branch to `main`)
 
 ## [1.1.1] - 2026-02-05
 
